@@ -28,7 +28,7 @@
   .hbtns{display:flex;gap:8px}
   .hbtns{flex-wrap:wrap;justify-content:flex-end}
   .hbtns .btn{width:116px;height:46px;text-align:center;white-space:nowrap}
-  .hbtns #urlBtn{width:auto;padding:0 16px}
+  .hbtns .btn.warn{border-color:#c0392b;color:#c0392b;background:#fff3f1}
   .tools{margin-bottom:16px}
   input[type=search]{width:100%;padding:12px 14px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
   .msg{padding:40px 0;text-align:center;color:var(--sub)}
@@ -126,7 +126,7 @@
       <h1>🚀 국립청소년우주센터 설문</h1>
       <div class="sub" id="count"></div>
     </div>
-    <div class="hbtns"><button class="btn" id="urlBtn">🔗 전체설문 URL보이기</button><button class="btn" id="wifiBtn">📶 WIFI</button><button class="btn" id="reload">↻ 새로고침</button></div>
+    <div class="hbtns"><button class="btn" id="lockBtn">🔓 잠금 해제</button><button class="btn" id="wifiBtn">📶 WIFI</button><button class="btn" id="reload">↻ 새로고침</button></div>
   </header>
   <div class="tools"><input type="search" id="q" placeholder="단체명 검색"></div>
   <div id="list"></div>
@@ -161,7 +161,7 @@
 
 const $=id=>document.getElementById(id);
 /* ===== 관리자 키 ===== */
-let adminKey="",sheetUrl="";
+let adminKey="";
 function savedKey(){try{return sessionStorage.getItem("kywa_key")||""}catch(e){return ""}}
 function showGate(msg){$("gate").classList.remove("hide");$("gerr").textContent=msg||"";$("pw").value="";$("pw").focus()}
 $("gform").addEventListener("submit",async e=>{
@@ -181,7 +181,7 @@ async function tryKey(k){
 async function fetchData(k){
   try{
     const res=await fetch("/api/data",{headers:{"x-admin-key":k},cache:"no-store"});
-    if(res.ok){sheetUrl=res.headers.get("x-sheet-url")||sheetUrl;return {ok:true,text:await res.text()}}
+    if(res.ok) return {ok:true,text:await res.text()};
     if(res.status===401) return {ok:false,msg:"관리자 키가 맞지 않습니다."};
     if(res.status===500) return {ok:false,msg:"서버에 ADMIN_KEY가 설정되지 않았습니다."};
     return {ok:false,msg:"시트를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."};
@@ -293,7 +293,7 @@ function qrSvg(text){
 }
 
 /* ===== 화면 ===== */
-let groups=[], open={soon:false,off:false}, shownYmd=0;
+let groups=[], open={soon:false,off:false}, shownYmd=0, unlocked=false;
 function card(g,st,today){
   const box=document.createElement("div");box.className="org"+(st.k==="on"?" active":st.k==="off"?" locked ended":" locked");
   const bd=document.createElement("span");bd.className="bd "+st.k;bd.textContent=st.label;box.appendChild(bd);
@@ -308,7 +308,7 @@ function card(g,st,today){
   let anyLock=false;
   const sorted=g.links.map((l,i)=>({l,i,t:kind(l.label).t})).sort((a,b)=>order(a.t)-order(b.t)||a.i-b.i);
   sorted.forEach(({l,i})=>{
-    const k=kind(l.label), ls=linkState(g,k.t,today);
+    const k=kind(l.label), ls=unlocked?{lock:false}:linkState(g,k.t,today);
     const b=document.createElement("button");b.className="lbtn";b.dataset.t=k.t;
     b.innerHTML='<span class="ic"></span><span class="tx"><span class="lb1"></span><small class="sub"></small></span>';
     b.querySelector(".ic").textContent=ls.lock?"🔒":k.ic;
@@ -320,7 +320,8 @@ function card(g,st,today){
   rowEls.forEach(r=>{if(r.children.length)wrap.appendChild(r)});
   box.appendChild(wrap);
   let note="";
-  if(st.k!=="on") note=st.note;
+  if(unlocked) note="";
+  else if(st.k!=="on") note=st.note;
   else if(anyLock&&g.period) note="사전설문은 첫날("+fmtMD(g.period.s)+"), 사후·만족도 설문은 마지막 날("+fmtMD(g.period.e)+")에만 열립니다";
   if(note){const n=document.createElement("div");n.className="lnote";n.textContent=note;box.appendChild(n)}
   return box;
@@ -358,7 +359,7 @@ function render(){
       arr.forEach(x=>grid.appendChild(card(x.g,x.st,today)));list.appendChild(grid);
     }
   });
-  $("count").textContent=`총 ${groups.length}개 단체`;
+  $("count").textContent=`총 ${groups.length}개 단체`+(unlocked?" · 🔓 잠금 해제 중 (모든 설문 열림)":"");
   $("status").style.display=(groups.length&&sel.length)||!groups.length?"none":"block";
   if(groups.length&&!sel.length){$("status").className="msg";$("status").textContent="검색 결과가 없습니다."}
   if(!groups.length){$("status").style.display="block";$("status").className="msg";$("status").textContent="표시할 데이터가 없습니다."}
@@ -381,7 +382,13 @@ function closeModal(){$("ov").classList.remove("open");$("wov").classList.remove
 // WIFI 안내 (좌석배치표 전체공지의 와이파이 내용과 동일). QR은 같은 정보로 새로 생성
 const WIFI_QR="WIFI:T:WPA;S:NYSC_WiFi;P:kywa.nysc;;";
 $("wifiBtn").onclick=()=>{$("wqr").innerHTML=qrSvg(WIFI_QR);$("wov").classList.add("open")};
-$("urlBtn").onclick=()=>{ if(sheetUrl) window.open(sheetUrl,"_blank","noopener") };
+// 잠금 해제: 날짜와 상관없이 모든 설문 버튼을 열기 / 잠금 설정: 다시 날짜 규칙 적용 (새로고침하면 잠금 상태로 돌아감)
+$("lockBtn").onclick=()=>{
+  unlocked=!unlocked;
+  $("lockBtn").textContent=unlocked?"🔒 잠금 설정":"🔓 잠금 해제"; // 버튼 이름 = 누르면 일어나는 동작
+  $("lockBtn").classList.toggle("warn",unlocked);
+  render();
+};
 $("wc").onclick=closeModal;
 $("wov").onclick=e=>{if(e.target===$("wov"))closeModal()};
 $("mc").onclick=closeModal;
