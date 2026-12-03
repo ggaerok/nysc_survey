@@ -81,8 +81,8 @@
   <form class="gbox" id="gform">
     <div class="rocket">🚀</div>
     <h2>국립청소년우주센터 설문</h2>
-    <p>비밀번호를 입력해 주세요</p>
-    <input type="password" id="pw" autocomplete="off" autofocus placeholder="비밀번호">
+    <p>관리자 키를 입력해 주세요</p>
+    <input type="password" id="pw" autocomplete="off" autofocus placeholder="관리자 키">
     <div class="gerr" id="gerr"></div>
     <button type="submit">입장</button>
   </form>
@@ -115,27 +115,36 @@
 
 <script>
 /* ===== 설정 ===== */
-const SHEET_CSV = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTC7b8-x4NortvicFYHJOy0pXbyZvRmzKOt5f77ZCJB-MkImf6uBWEEaK1DP9uG3oaTFBAuExE3TWWd/pub?output=csv";
-// 비밀번호는 해시로 저장 (기본 비밀번호: space2026). 변경: 브라우저 콘솔에서 hash("새비밀번호") 실행 후 아래 값 교체
-const PW_HASH = "1gm8umuxrxw";
-// 시트를 불러오지 못할 때 보여줄 예비 데이터
-const FALLBACK = [
-  ["캠프기간","요일","단체명","청소년 만족도","인솔교사 만족도","효과성 사전설문","효과성 사후설문"],
-  ["261207~261209","월~수","창원 안남초등학교","https://survey.kywa.or.kr:14433/survey.jsp?p=15756&r=02","https://survey.kywa.or.kr:14433/survey.jsp?p=15757&r=02","",""],
-  ["261207~261209","월~수","작은학교_정읍 수곡초, 입암초","https://survey.kywa.or.kr:14433/survey.jsp?p=15760&r=02","https://survey.kywa.or.kr:14433/survey.jsp?p=15761&r=02","https://survey.kywa.or.kr:14433/survey.jsp?p=15758&r=02","https://survey.kywa.or.kr:14433/survey.jsp?p=15759&r=02"]
-];
+// 시트 주소와 관리자 키는 서버(/api/data)에만 있어, 키 없이는 데이터를 받을 수 없습니다.
 
 const $=id=>document.getElementById(id);
-function hash(str,seed=0){let h1=0xdeadbeef^seed,h2=0x41c6ce57^seed;for(let i=0,ch;i<str.length;i++){ch=str.charCodeAt(i);h1=Math.imul(h1^ch,2654435761);h2=Math.imul(h2^ch,1597334677)}h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);return (4294967296*(2097151&h2)+(h1>>>0)).toString(36)}
-
-/* ===== 비밀번호 ===== */
-function unlocked(){try{return sessionStorage.getItem("kywa_ok")==="1"}catch(e){return false}}
-function unlock(){$("gate").classList.add("hide");try{sessionStorage.setItem("kywa_ok","1")}catch(e){} start()}
-$("gform").addEventListener("submit",e=>{
+/* ===== 관리자 키 ===== */
+let adminKey="";
+function savedKey(){try{return sessionStorage.getItem("kywa_key")||""}catch(e){return ""}}
+function showGate(msg){$("gate").classList.remove("hide");$("gerr").textContent=msg||"";$("pw").value="";$("pw").focus()}
+$("gform").addEventListener("submit",async e=>{
   e.preventDefault();
-  if(hash($("pw").value.trim())===PW_HASH) unlock();
-  else{$("gerr").textContent="비밀번호가 맞지 않습니다.";$("pw").select()}
+  const k=$("pw").value.trim(); if(!k) return;
+  $("gerr").textContent="확인 중…";
+  await tryKey(k);
 });
+async function tryKey(k){
+  const r=await fetchData(k);
+  if(r.ok){
+    adminKey=k;try{sessionStorage.setItem("kywa_key",k)}catch(e){}
+    $("gate").classList.add("hide");
+    groups=build(parseCSV(r.text));render();
+  }else showGate(r.msg);
+}
+async function fetchData(k){
+  try{
+    const res=await fetch("/api/data",{headers:{"x-admin-key":k},cache:"no-store"});
+    if(res.ok) return {ok:true,text:await res.text()};
+    if(res.status===401) return {ok:false,msg:"관리자 키가 맞지 않습니다."};
+    if(res.status===500) return {ok:false,msg:"서버에 ADMIN_KEY가 설정되지 않았습니다."};
+    return {ok:false,msg:"시트를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."};
+  }catch(e){return {ok:false,msg:"서버에 연결하지 못했습니다."}}
+}
 
 /* ===== CSV 파싱 ===== */
 function parseCSV(t){
@@ -249,21 +258,12 @@ $("reload").onclick=load;
 async function load(){
   $("status").style.display="block";$("status").className="msg";$("status").textContent="불러오는 중…";
   $("list").innerHTML="";
-  try{
-    const res=await fetch(SHEET_CSV+"&_="+Date.now(),{cache:"no-store"});
-    if(!res.ok) throw new Error(res.status);
-    groups=build(parseCSV(await res.text()));
-  }catch(e){
-    groups=build(FALLBACK);
-    render();
-    $("count").textContent+=" (시트 연결 실패 – 예비 데이터)";
-    return;
-  }
+  const r=await fetchData(adminKey);
+  if(!r.ok){showGate(r.msg);return}
+  groups=build(parseCSV(r.text));
   render();
 }
-let started=false;
-function start(){if(started)return;started=true;load()}
-if(unlocked()){$("gate").classList.add("hide");start()}
+(async()=>{const k=savedKey();if(k) await tryKey(k);else showGate("")})();
 </script>
 </body>
 </html>
