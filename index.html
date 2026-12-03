@@ -57,6 +57,21 @@
   .qrwrap svg{display:block;width:min(72vh,86vw);height:min(72vh,86vw)}
   .close{position:absolute;top:10px;right:12px;border:none;background:#eef0f5;width:40px;height:40px;border-radius:50%;font-size:24px;line-height:1;color:#556}
 
+  /* ===== 기간 상태 / 그룹 ===== */
+  .grp-h{display:flex;align-items:center;gap:8px;margin:6px 0 10px;font-size:17px;font-weight:800}
+  .bd{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px;margin-bottom:8px}
+  .bd.on{background:#d5f2e7;color:#0b6b52}.bd.soon{background:#fdebc8;color:#7a4d06}.bd.off{background:#e8e4d9;color:#6b6250}
+  .none{padding:18px;border:2px dashed #b9a47a;border-radius:10px;color:var(--sub);text-align:center;margin-bottom:12px}
+  .grow{display:flex;width:100%;align-items:center;justify-content:space-between;margin-top:10px;padding:12px 16px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--sub);font-size:15px;font-weight:500;text-align:left}
+  .grow:hover{border-color:#b9a47a}
+  .grow .chev{transition:.15s}.grow.open .chev{transform:rotate(90deg)}
+  .list.sub{margin-top:12px}
+  .org.locked{opacity:.8}
+  .lbtn[disabled]{background:#ece8dc!important;color:#9a8f78!important;box-shadow:none!important;cursor:not-allowed;transform:none!important;filter:none!important}
+  .lbtn .tx small{display:block;font-size:11px;font-weight:500;opacity:.9;margin-top:1px}
+  .org.ended{filter:grayscale(1);opacity:.65}
+  .lnote{font-size:12px;color:var(--sub);margin-top:8px}
+
   /* ===== WIFI 안내 팝업 ===== */
   .wifi{text-align:center;padding:22px 40px 28px}
   .wifi .wt{font-size:clamp(22px,3.4vh,38px);font-weight:800;margin-bottom:10px}
@@ -78,6 +93,7 @@
   /* ================= 디자인 10: 노트/스티커 ================= */
   body[data-d="10"]{--bg:#f3ead8;--card:#fffdf6;--ink:#3b2f20;--sub:#8a7a62;--line:#d9c9a8}
   body[data-d="10"] .org{border:2px dashed #b9a47a;border-radius:6px;transform:rotate(-.4deg);box-shadow:3px 4px 0 rgba(120,90,40,.18)}
+  body[data-d="10"] .org.active{border:2.5px solid #12a37f}
   body[data-d="10"] .org:nth-child(even){transform:rotate(.5deg)}
   body[data-d="10"] .org h3{font-family:"Noto Sans KR",sans-serif}
   body[data-d="10"] .lbtn{background:color-mix(in srgb,var(--c) 22%,#fffdf6);border:none;border-radius:10px 10px 10px 2px;color:#3b2f20;box-shadow:2px 2px 0 color-mix(in srgb,var(--c) 60%,#000)}
@@ -110,7 +126,7 @@
     <div class="hbtns"><button class="btn" id="wifiBtn">📶 WIFI</button><button class="btn" id="reload">↻ 새로고침</button></div>
   </header>
   <div class="tools"><input type="search" id="q" placeholder="단체명 검색"></div>
-  <div id="list" class="list"></div>
+  <div id="list"></div>
   <div id="status" class="msg">불러오는 중…</div>
 </div>
 
@@ -184,6 +200,46 @@ function parseCSV(t){
   return rows;
 }
 
+/* ===== 기간 계산 (한국 시간 기준) ===== */
+function toYmd(t){ // 261207 / 20261207 / 2026-12-07 / 2026.12.07 → 20261207
+  const d=t.replace(/\D/g,"");
+  if(d.length===6) return 20000000+Number(d);
+  if(d.length===8) return Number(d);
+  return null;
+}
+function parsePeriod(c){
+  const m=c.match(/(\d{4}[-.\/]\d{2}[-.\/]\d{2}|\d{8}|\d{6})\s*(?:~|-|–|—)?\s*(\d{4}[-.\/]\d{2}[-.\/]\d{2}|\d{8}|\d{6})?/);
+  if(!m) return null;
+  const s=toYmd(m[1]); if(!s) return null;
+  const e=m[2]?toYmd(m[2]):s;
+  return {s,e:e||s};
+}
+const fmtMD=y=>String(Math.floor(y/100)%100).padStart(2,"0")+"/"+String(y%100).padStart(2,"0");
+const dayIndex=y=>Math.round(Date.UTC(Math.floor(y/10000),Math.floor(y/100)%100-1,y%100)/86400000);
+function todayYmd(){
+  const p=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Seoul",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+  return Number(p.replace(/-/g,""));
+}
+function statusOf(g,today){
+  if(!g.period) return {k:"on",label:"진행 중",lock:false}; // 기간 정보가 없으면 열어 둠
+  const {s,e}=g.period;
+  if(today<s){const n=dayIndex(s)-dayIndex(today);return {k:"soon",label:"D-"+n+" · "+fmtMD(s)+" 시작",lock:true,note:fmtMD(s)+"부터 열립니다"}}
+  if(today>e) return {k:"off",label:"종료 · "+fmtMD(e),lock:true,note:"설문 기간이 끝났습니다"};
+  const n=dayIndex(today)-dayIndex(s)+1, t=dayIndex(e)-dayIndex(s)+1;
+  return {k:"on",label:"진행 중 · "+n+"일차"+(t>1?" / "+t+"일":""),lock:false};
+}
+
+// 설문 종류별 열리는 날: 사전설문=캠프 첫날, 사후설문·만족도(청소년/인솔교사)=마지막 날
+function openDay(t,p){ if(t==="pre") return p.s; if(t==="post"||t==="youth"||t==="teacher") return p.e; return null }
+function linkState(g,t,today){
+  const p=g.period; if(!p) return {lock:false};
+  const d=openDay(t,p);
+  if(today>p.e) return {lock:true,sub:"마감"};
+  if(today<p.s) return {lock:true,sub:fmtMD(d||p.s)+" 열림"};
+  if(d===null||today===d) return {lock:false};
+  return today<d?{lock:true,sub:fmtMD(d)+" 열림"}:{lock:true,sub:"마감"};
+}
+
 // 첫 행이 제목 줄이면 열 제목을 버튼 이름으로 사용. 단체명 열은 "단체명" 제목으로 찾음(없으면 첫 열).
 function build(rows){
   const re=/https?:\/\/[^\s,;"<>]+/g;
@@ -197,10 +253,12 @@ function build(rows){
     const name=(r[nameIdx]||"").trim();
     const key=name||last; if(!key) return;
     if(name) last=name;
-    if(!map.has(key)) map.set(key,{name:key,meta:"",links:[]});
+    if(!map.has(key)) map.set(key,{name:key,meta:"",period:null,links:[]});
     const g=map.get(key);
     if(!g.meta){
-      g.meta=r.slice(0,nameIdx).map(c=>(c||"").trim()).filter(Boolean).join(" · ");
+      const pre=r.slice(0,nameIdx).map(c=>(c||"").trim()).filter(Boolean);
+      pre.forEach((c,i)=>{ if(!g.period){const p=parsePeriod(c); if(p){g.period=p;pre[i]=fmtMD(p.s)+(p.e!==p.s?" ~ "+fmtMD(p.e):"")}} });
+      g.meta=pre.join(" · ");
     }
     r.forEach((cell,ci)=>{
       if(ci===nameIdx) return;
@@ -232,32 +290,71 @@ function qrSvg(text){
 }
 
 /* ===== 화면 ===== */
-let groups=[];
+let groups=[], open={soon:false,off:false}, shownYmd=0;
+function card(g,st,today){
+  const box=document.createElement("div");box.className="org"+(st.k==="on"?" active":st.k==="off"?" locked ended":" locked");
+  const bd=document.createElement("span");bd.className="bd "+st.k;bd.textContent=st.label;box.appendChild(bd);
+  const h=document.createElement("h3");h.textContent=g.name;box.appendChild(h);
+  const d=document.createElement("div");d.className="date";d.textContent=g.meta||"\u00a0";box.appendChild(d);
+  const wrap=document.createElement("div");wrap.className="links";
+  let anyLock=false;
+  g.links.forEach((l,i)=>{
+    const k=kind(l.label), ls=linkState(g,k.t,today);
+    const b=document.createElement("button");b.className="lbtn";b.dataset.t=k.t;
+    b.innerHTML='<span class="ic"></span><span class="tx"><span class="lb1"></span><small class="sub"></small></span>';
+    b.querySelector(".ic").textContent=ls.lock?"🔒":k.ic;
+    b.querySelector(".lb1").textContent=l.label||("링크 "+(i+1));
+    const sub=b.querySelector(".sub"); if(ls.lock) sub.textContent=ls.sub; else sub.remove();
+    if(ls.lock){b.disabled=true;anyLock=true;b.title=ls.sub}else b.onclick=()=>openModal(g,l);
+    wrap.appendChild(b);
+  });
+  box.appendChild(wrap);
+  let note="";
+  if(st.k!=="on") note=st.note;
+  else if(anyLock&&g.period) note="사전설문은 첫날("+fmtMD(g.period.s)+"), 사후·만족도 설문은 마지막 날("+fmtMD(g.period.e)+")에만 열립니다";
+  if(note){const n=document.createElement("div");n.className="lnote";n.textContent=note;box.appendChild(n)}
+  return box;
+}
 function render(){
   const kw=$("q").value.trim().toLowerCase();
+  const today=todayYmd();shownYmd=today;
   const list=$("list");list.innerHTML="";
-  const shown=groups.filter(g=>g.name.toLowerCase().includes(kw));
-  shown.forEach(g=>{
-    const box=document.createElement("div");box.className="org";
-    const head=document.createElement("div");
-    const h=document.createElement("h3");h.textContent=g.name;head.appendChild(h);
-    const d=document.createElement("div");d.className="date";d.textContent=g.meta||" ";head.appendChild(d);
-    box.appendChild(head);
-    const wrap=document.createElement("div");wrap.className="links";
-    g.links.forEach((l,i)=>{
-      const k=kind(l.label);
-      const b=document.createElement("button");b.className="lbtn";b.dataset.t=k.t;
-      b.innerHTML='<span class="ic"></span><span class="tx"></span>';
-      b.querySelector(".ic").textContent=k.ic;
-      b.querySelector(".tx").textContent=l.label||("링크 "+(i+1));
-      b.onclick=()=>openModal(g,l);wrap.appendChild(b);
-    });
-    box.appendChild(wrap);list.appendChild(box);
+  const sel=groups.filter(g=>g.name.toLowerCase().includes(kw)).map(g=>({g,st:statusOf(g,today)}));
+  const act=sel.filter(x=>x.st.k==="on");
+  const soon=sel.filter(x=>x.st.k==="soon").sort((a,b)=>a.g.period.s-b.g.period.s);
+  const off=sel.filter(x=>x.st.k==="off").sort((a,b)=>b.g.period.e-a.g.period.e);
+
+  const h=document.createElement("div");h.className="grp-h";
+  h.innerHTML='<span class="bd on" style="margin:0"></span>';
+  h.firstChild.textContent="오늘 진행 중 · "+act.length+"곳";list.appendChild(h);
+  if(act.length){
+    const grid=document.createElement("div");grid.className="list";
+    act.forEach(x=>grid.appendChild(card(x.g,x.st,today)));list.appendChild(grid);
+  }else{
+    const n=document.createElement("div");n.className="none";
+    n.textContent=kw?"검색 결과가 없습니다.":"오늘 진행 중인 단체가 없습니다.";list.appendChild(n);
+  }
+  [["soon",soon,"예정 단체"],["off",off,"종료된 단체"]].forEach(([key,arr,title])=>{
+    if(!arr.length) return;
+    const isOpen=open[key]||!!kw;
+    const btn=document.createElement("button");btn.className="grow"+(isOpen?" open":"");
+    const hint=key==="soon"?" ("+fmtMD(arr[0].g.period.s)+" 시작)":"";
+    btn.innerHTML='<span><span class="chev">▶</span> <span class="tt"></span></span><span>'+(isOpen?"접기":"펼치기")+'</span>';
+    btn.querySelector(".tt").textContent=title+" "+arr.length+"곳"+hint;
+    btn.onclick=()=>{open[key]=!open[key];render()};
+    list.appendChild(btn);
+    if(isOpen){
+      const grid=document.createElement("div");grid.className="list sub";
+      arr.forEach(x=>grid.appendChild(card(x.g,x.st,today)));list.appendChild(grid);
+    }
   });
   $("count").textContent=`총 ${groups.length}개 단체`;
-  $("status").style.display=shown.length?"none":"block";
-  if(!shown.length){$("status").className="msg";$("status").textContent=groups.length?"검색 결과가 없습니다.":"표시할 데이터가 없습니다."}
+  $("status").style.display=(groups.length&&sel.length)||!groups.length?"none":"block";
+  if(groups.length&&!sel.length){$("status").className="msg";$("status").textContent="검색 결과가 없습니다."}
+  if(!groups.length){$("status").style.display="block";$("status").className="msg";$("status").textContent="표시할 데이터가 없습니다."}
 }
+// 자정이 지나면 상태가 바뀌도록 1분마다 날짜 확인
+setInterval(()=>{if(groups.length&&todayYmd()!==shownYmd)render()},60000);
 
 function openModal(g,l){
   const k=kind(l.label);
