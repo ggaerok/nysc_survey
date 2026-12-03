@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>국립청소년우주센터 설문</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<style>
+  /* ===== 설문 종류별 색상 (모든 디자인 공통) ===== */
+  :root{
+    --bg:#f5f6fa;--card:#fff;--ink:#1c2230;--sub:#6b7385;--line:#e3e6ee;--accent:#3556e8;--accent-soft:#e9edff;
+    --youth:#2f6df6;--teacher:#12a37f;--pre:#f08a1c;--post:#8b4fe0;--other:#6b7385;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{background:var(--bg);color:var(--ink);font-family:-apple-system,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;line-height:1.5;min-height:100vh}
+  button{font:inherit;cursor:pointer}
+  .wrap{max-width:1100px;margin:0 auto;padding:28px 20px 64px}
+  header{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+  h1{margin:0;font-size:28px;letter-spacing:-.02em}
+  .sub{color:var(--sub);font-size:14px;margin-top:4px}
+  .btn{padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+  .btn:hover{border-color:var(--accent);color:var(--accent)}
+  .tools{margin-bottom:16px}
+  input[type=search]{width:100%;padding:12px 14px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+  .msg{padding:40px 0;text-align:center;color:var(--sub)}
+
+  /* ===== 단체 박스 / 버튼 기본 구조 ===== */
+  .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:16px}
+  .org{padding:22px;border:1px solid var(--line);border-radius:16px;background:var(--card);box-shadow:0 2px 10px rgba(20,30,60,.05)}
+  .org h3{margin:0;font-size:24px;letter-spacing:-.02em;line-height:1.3}
+  .org .date{font-size:13px;color:var(--sub);margin:4px 0 16px}
+  .links{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .lbtn{display:flex;align-items:center;gap:8px;padding:12px 12px;border:1px solid var(--c);border-radius:10px;background:var(--accent-soft);color:var(--c);font-size:15px;font-weight:700;text-align:left;transition:.15s}
+  .lbtn{word-break:keep-all}
+  .lbtn .ic{font-size:22px;line-height:1}
+  .lbtn:hover{filter:brightness(.95);transform:translateY(-1px)}
+  .lbtn[data-t=youth]{--c:var(--youth)} .lbtn[data-t=teacher]{--c:var(--teacher)}
+  .lbtn[data-t=pre]{--c:var(--pre)} .lbtn[data-t=post]{--c:var(--post)} .lbtn[data-t=other]{--c:var(--other)}
+  .lbtn{--soft:color-mix(in srgb,var(--c) 10%,#fff);background:var(--soft)}
+
+  /* ===== QR 모달 (1920x1080 에서 잘리지 않게 높이 기준 크기) ===== */
+  .overlay{position:fixed;inset:0;background:rgba(15,20,35,.7);display:none;align-items:center;justify-content:center;padding:12px;z-index:20}
+  .overlay.open{display:flex}
+  .modal{background:#fff;color:#1c2230;border-radius:20px;padding:20px 28px 24px;max-width:96vw;max-height:96vh;display:flex;flex-direction:column;align-items:center;position:relative}
+  .mtitle{text-align:center;margin-bottom:10px}
+  .mtitle h2{margin:0;font-size:clamp(22px,3.4vh,38px);line-height:1.25}
+  .mtitle .mk{display:inline-flex;align-items:center;gap:8px;margin-top:6px;font-size:clamp(18px,2.8vh,30px);font-weight:800;color:var(--c)}
+  .mtitle .mk .ic{font-size:1.2em}
+  .mtitle .md{font-size:clamp(13px,1.8vh,18px);color:#6b7385;margin-top:2px}
+  .qrwrap svg{display:block;width:min(72vh,86vw);height:min(72vh,86vw)}
+  .close{position:absolute;top:10px;right:12px;border:none;background:#eef0f5;width:40px;height:40px;border-radius:50%;font-size:24px;line-height:1;color:#556}
+
+  /* ===== 비밀번호 화면 ===== */
+  #gate{position:fixed;inset:0;z-index:50;background:linear-gradient(160deg,#0f1c4d,#2a1b6e);display:flex;align-items:center;justify-content:center;padding:20px}
+  #gate.hide{display:none}
+  .gbox{width:100%;max-width:380px;background:#fff;border-radius:20px;padding:32px 28px;text-align:center}
+  .gbox .rocket{font-size:46px}
+  .gbox h2{margin:8px 0 4px;font-size:22px}
+  .gbox p{margin:0 0 18px;color:#6b7385;font-size:14px}
+  .gbox input{width:100%;padding:13px 14px;font-size:17px;border:1px solid #d5d9e5;border-radius:10px;text-align:center}
+  .gbox button{width:100%;margin-top:10px;padding:13px;border:none;border-radius:10px;background:#3556e8;color:#fff;font-size:16px;font-weight:700}
+  .gerr{color:#d33;font-size:13px;min-height:18px;margin-top:8px}
+
+  /* ================= 디자인 10: 노트/스티커 ================= */
+  body[data-d="10"]{--bg:#f3ead8;--card:#fffdf6;--ink:#3b2f20;--sub:#8a7a62;--line:#d9c9a8}
+  body[data-d="10"] .org{border:2px dashed #b9a47a;border-radius:6px;transform:rotate(-.4deg);box-shadow:3px 4px 0 rgba(120,90,40,.18)}
+  body[data-d="10"] .org:nth-child(even){transform:rotate(.5deg)}
+  body[data-d="10"] .org h3{font-family:"Nanum Pen Script","Apple SD Gothic Neo",serif}
+  body[data-d="10"] .lbtn{background:color-mix(in srgb,var(--c) 22%,#fffdf6);border:none;border-radius:10px 10px 10px 2px;color:#3b2f20;box-shadow:2px 2px 0 color-mix(in srgb,var(--c) 60%,#000)}
+
+  @media (max-width:560px){
+    .list{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body data-d="10">
+
+<!-- 비밀번호 -->
+<div id="gate">
+  <form class="gbox" id="gform">
+    <div class="rocket">🚀</div>
+    <h2>국립청소년우주센터 설문</h2>
+    <p>비밀번호를 입력해 주세요</p>
+    <input type="password" id="pw" autocomplete="off" autofocus placeholder="비밀번호">
+    <div class="gerr" id="gerr"></div>
+    <button type="submit">입장</button>
+  </form>
+</div>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>🚀 국립청소년우주센터 설문</h1>
+      <div class="sub" id="count"></div>
+    </div>
+    <button class="btn" id="reload">↻ 새로고침</button>
+  </header>
+  <div class="tools"><input type="search" id="q" placeholder="단체명 검색"></div>
+  <div id="list" class="list"></div>
+  <div id="status" class="msg">불러오는 중…</div>
+</div>
+
+<div class="overlay" id="ov">
+  <div class="modal" role="dialog" aria-modal="true" id="modal">
+    <button class="close" id="mc" aria-label="닫기">×</button>
+    <div class="mtitle">
+      <h2 id="mt"></h2>
+      <div class="mk" id="mk"></div>
+      <div class="md" id="md"></div>
+    </div>
+    <div class="qrwrap" id="qrw"></div>
+  </div>
+</div>
+
+<script>
+/* ===== 설정 ===== */
+const SHEET_CSV = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTC7b8-x4NortvicFYHJOy0pXbyZvRmzKOt5f77ZCJB-MkImf6uBWEEaK1DP9uG3oaTFBAuExE3TWWd/pub?output=csv";
+// 비밀번호는 해시로 저장 (기본 비밀번호: space2026). 변경: 브라우저 콘솔에서 hash("새비밀번호") 실행 후 아래 값 교체
+const PW_HASH = "1gm8umuxrxw";
+// 시트를 불러오지 못할 때 보여줄 예비 데이터
+const FALLBACK = [
+  ["캠프기간","요일","단체명","청소년 만족도","인솔교사 만족도","효과성 사전설문","효과성 사후설문"],
+  ["261207~261209","월~수","창원 안남초등학교","https://survey.kywa.or.kr:14433/survey.jsp?p=15756&r=02","https://survey.kywa.or.kr:14433/survey.jsp?p=15757&r=02","",""],
+  ["261207~261209","월~수","작은학교_정읍 수곡초, 입암초","https://survey.kywa.or.kr:14433/survey.jsp?p=15760&r=02","https://survey.kywa.or.kr:14433/survey.jsp?p=15761&r=02","https://survey.kywa.or.kr:14433/survey.jsp?p=15758&r=02","https://survey.kywa.or.kr:14433/survey.jsp?p=15759&r=02"]
+];
+
+const $=id=>document.getElementById(id);
+function hash(str,seed=0){let h1=0xdeadbeef^seed,h2=0x41c6ce57^seed;for(let i=0,ch;i<str.length;i++){ch=str.charCodeAt(i);h1=Math.imul(h1^ch,2654435761);h2=Math.imul(h2^ch,1597334677)}h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);return (4294967296*(2097151&h2)+(h1>>>0)).toString(36)}
+
+/* ===== 비밀번호 ===== */
+function unlocked(){try{return sessionStorage.getItem("kywa_ok")==="1"}catch(e){return false}}
+function unlock(){$("gate").classList.add("hide");try{sessionStorage.setItem("kywa_ok","1")}catch(e){} start()}
+$("gform").addEventListener("submit",e=>{
+  e.preventDefault();
+  if(hash($("pw").value.trim())===PW_HASH) unlock();
+  else{$("gerr").textContent="비밀번호가 맞지 않습니다.";$("pw").select()}
+});
+
+/* ===== CSV 파싱 ===== */
+function parseCSV(t){
+  const rows=[];let row=[],cur="",q=false;
+  for(let i=0;i<t.length;i++){
+    const c=t[i];
+    if(q){ if(c=='"'){ if(t[i+1]=='"'){cur+='"';i++} else q=false } else cur+=c }
+    else if(c=='"') q=true;
+    else if(c==","){row.push(cur);cur=""}
+    else if(c=="\n"||c=="\r"){ if(c=="\r"&&t[i+1]=="\n")i++; row.push(cur);rows.push(row);row=[];cur="" }
+    else cur+=c;
+  }
+  if(cur!==""||row.length){row.push(cur);rows.push(row)}
+  return rows;
+}
+
+// 첫 행이 제목 줄이면 열 제목을 버튼 이름으로 사용. 단체명 열은 "단체명" 제목으로 찾음(없으면 첫 열).
+function build(rows){
+  const re=/https?:\/\/[^\s,;"<>]+/g;
+  const hasUrl=r=>r.some(c=>/https?:\/\//.test(c||""));
+  let header=null,body=rows;
+  if(rows.length&&!hasUrl(rows[0])){header=rows[0].map(c=>(c||"").trim());body=rows.slice(1)}
+  let nameIdx=0;
+  if(header){const i=header.findIndex(h=>/단체|기관|학교|이름|name/i.test(h));if(i>=0)nameIdx=i}
+  const map=new Map();let last=null;
+  body.forEach(r=>{
+    const name=(r[nameIdx]||"").trim();
+    const key=name||last; if(!key) return;
+    if(name) last=name;
+    if(!map.has(key)) map.set(key,{name:key,meta:"",links:[]});
+    const g=map.get(key);
+    if(!g.meta){
+      g.meta=r.slice(0,nameIdx).map(c=>(c||"").trim()).filter(Boolean).join(" · ");
+    }
+    r.forEach((cell,ci)=>{
+      if(ci===nameIdx) return;
+      const urls=(cell||"").match(re)||[];
+      urls.forEach((u,k)=>{
+        if(g.links.some(l=>l.url===u)) return;
+        let label=header&&header[ci]?header[ci]:"";
+        if(label&&urls.length>1) label+=" "+(k+1);
+        g.links.push({label,url:u});
+      });
+    });
+  });
+  return [...map.values()].filter(g=>g.links.length);
+}
+
+/* ===== 설문 종류 → 이모지/색 ===== */
+function kind(label){
+  if(/교사|인솔/.test(label)) return {t:"teacher",ic:"👩‍🏫"};
+  if(/사전/.test(label))      return {t:"pre",ic:"📝"};
+  if(/사후/.test(label))      return {t:"post",ic:"✅"};
+  if(/청소년|학생/.test(label))return {t:"youth",ic:"🧑‍🚀"};
+  return {t:"other",ic:"🔗"};
+}
+
+function qrSvg(text){
+  qrcode.stringToBytes=qrcode.stringToBytesFuncs["UTF-8"];
+  const qr=qrcode(0,"M");qr.addData(text);qr.make();
+  return qr.createSvgTag({cellSize:8,margin:3,scalable:true});
+}
+
+/* ===== 화면 ===== */
+let groups=[];
+function render(){
+  const kw=$("q").value.trim().toLowerCase();
+  const list=$("list");list.innerHTML="";
+  const shown=groups.filter(g=>g.name.toLowerCase().includes(kw));
+  shown.forEach(g=>{
+    const box=document.createElement("div");box.className="org";
+    const head=document.createElement("div");
+    const h=document.createElement("h3");h.textContent=g.name;head.appendChild(h);
+    const d=document.createElement("div");d.className="date";d.textContent=g.meta||" ";head.appendChild(d);
+    box.appendChild(head);
+    const wrap=document.createElement("div");wrap.className="links";
+    g.links.forEach((l,i)=>{
+      const k=kind(l.label);
+      const b=document.createElement("button");b.className="lbtn";b.dataset.t=k.t;
+      b.innerHTML='<span class="ic"></span><span class="tx"></span>';
+      b.querySelector(".ic").textContent=k.ic;
+      b.querySelector(".tx").textContent=l.label||("링크 "+(i+1));
+      b.onclick=()=>openModal(g,l);wrap.appendChild(b);
+    });
+    box.appendChild(wrap);list.appendChild(box);
+  });
+  $("count").textContent=`총 ${groups.length}개 단체`;
+  $("status").style.display=shown.length?"none":"block";
+  if(!shown.length){$("status").className="msg";$("status").textContent=groups.length?"검색 결과가 없습니다.":"표시할 데이터가 없습니다."}
+}
+
+function openModal(g,l){
+  const k=kind(l.label);
+  $("modal").style.setProperty("--c",`var(--${k.t})`);
+  $("mt").textContent=g.name;
+  $("mk").innerHTML='<span class="ic"></span><span class="tx"></span>';
+  $("mk").querySelector(".ic").textContent=k.ic;
+  $("mk").querySelector(".tx").textContent=l.label||"설문";
+  $("md").textContent=g.meta||"";
+  $("qrw").innerHTML=qrSvg(l.url);
+  $("ov").classList.add("open");
+}
+function closeModal(){$("ov").classList.remove("open")}
+$("mc").onclick=closeModal;
+$("ov").onclick=e=>{if(e.target===$("ov"))closeModal()};
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeModal()});
+$("q").addEventListener("input",render);
+$("reload").onclick=load;
+
+/* ===== 데이터 ===== */
+async function load(){
+  $("status").style.display="block";$("status").className="msg";$("status").textContent="불러오는 중…";
+  $("list").innerHTML="";
+  try{
+    const res=await fetch(SHEET_CSV+"&_="+Date.now(),{cache:"no-store"});
+    if(!res.ok) throw new Error(res.status);
+    groups=build(parseCSV(await res.text()));
+  }catch(e){
+    groups=build(FALLBACK);
+    render();
+    $("count").textContent+=" (시트 연결 실패 – 예비 데이터)";
+    return;
+  }
+  render();
+}
+let started=false;
+function start(){if(started)return;started=true;load()}
+if(unlocked()){$("gate").classList.add("hide");start()}
+</script>
+</body>
+</html>
